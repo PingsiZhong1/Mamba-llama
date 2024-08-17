@@ -30,7 +30,6 @@ class MambaDecoderLayer(nn.Module):
         layer_idx: int,
         device=None,
         dtype=None,
-        residual_in_fp32=True,
     ):
         super(MambaDecoderLayer, self).__init__()
         factory_kwargs = {"device": device, "dtype": dtype}
@@ -45,7 +44,7 @@ class MambaDecoderLayer(nn.Module):
     def allocate_inference_cache(self, batch_size, max_seqlen, dtype=None, **kwargs):
         return self.mamba.allocate_inference_cache(batch_size, max_seqlen, dtype=dtype, **kwargs)
 
-    def forward(self, hidden_states: Tensor, inference_params=None, *args, **kwargs):
+    def forward(self, hidden_states: Tensor, **kwargs):
         residual = hidden_states
         hidden_states = self.input_layernorm(hidden_states)
         hidden_states = self.mamba(hidden_states)
@@ -56,18 +55,19 @@ class MambaDecoderLayer(nn.Module):
         hidden_states = self.post_attention_layernorm(hidden_states)
         hidden_states = self.mlp(hidden_states)
         hidden_states = residual + hidden_states
+        
         # so here is just to be compatible with Transformer
-
-        past_key_value = kwargs.get("past_key_value", None)
-
-        if past_key_value is not None:
-            dummy_keys = torch.ones(
-                1, 1, hidden_states.size(1), 1, device=hidden_states.device, dtype=hidden_states.dtype
-            )
-            dummy_values = torch.ones(
-                1, 1, hidden_states.size(1), 1, device=hidden_states.device, dtype=hidden_states.dtype
-            )
-            # Update kv cache with dummy values
-            past_key_value.update(dummy_keys, dummy_values, self.layer_idx)
-
-        return (hidden_states, None, past_key_value)
+        if kwargs is None:
+            return (hidden_states, None, None)
+        else:
+            past_key_value = kwargs.get("past_key_value", None)
+            if past_key_value is not None:
+                dummy_keys = torch.ones(
+                    1, 1, hidden_states.size(1), 1, device=hidden_states.device, dtype=hidden_states.dtype
+                )
+                dummy_values = torch.ones(
+                    1, 1, hidden_states.size(1), 1, device=hidden_states.device, dtype=hidden_states.dtype
+                )
+                # Update kv cache with dummy values
+                past_key_value.update(dummy_keys, dummy_values, self.layer_idx)
+            return (hidden_states, None, past_key_value)

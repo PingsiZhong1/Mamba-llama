@@ -5,41 +5,15 @@ import json
 import torch
 import torch.nn as nn
 
-from dataclasses import dataclass, field
-
 from transformers import AutoModelForCausalLM
+from transformers.utils.hub import cached_file
 
 from mamba_ssm.utils.hf import load_config_hf, load_state_dict_hf
-from transformers.utils.hub import cached_file
 
 from mamba.hybrid_model import MambaDecoderLayer
 from mamba.hybrid_mamba_config import MambaConfig
 
 from util import load_safetensors_to_dict
-
-@dataclass
-class InferenceParams:
-    """Inference parameters that are passed to the main model in order
-    to efficienly calculate and store the context during inference."""
-
-    max_seqlen: int
-    max_batch_size: int
-    seqlen_offset: int = 0
-    batch_size_offset: int = 0
-    key_value_memory_dict: dict = field(default_factory=dict)
-    steps: int = 1
-    recompute_steps: int = -1
-    spec_token_idx: int = -1
-
-    def reset(self, max_seqlen, max_batch_size, reset_offset=True, reset_steps=False):
-        self.max_seqlen = max_seqlen
-        self.max_batch_size = max_batch_size
-        self.recompute_steps = -1
-        self.spec_token_idx = -1
-        if reset_steps:
-            self.steps = 1
-        if reset_offset:
-            self.seqlen_offset = 0
 
 MAMBA_CONFIG_NAME = "mamba_config.json"
 
@@ -102,7 +76,6 @@ class MambaTransformerHybridModelWrapper(nn.Module):
     def forward(
         self,
         input_ids,
-        inference_params=None,
         **kwargs,
     ):
         return self.model(input_ids, **kwargs)
